@@ -1,91 +1,265 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Notre Rendez-vous du Dimanche</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Un bouquet pour toi</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0207;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+</style>
 </head>
 <body>
+<canvas id="c"></canvas>
+<script>
+// ===== À PERSONNALISER =====
+const ETIQUETTE = "pour toi";
+const MESSAGE   = "Ces fleurs ne fanent jamais ♥";
+// ===========================
 
-  <header>
-    <h1>Us ♡</h1>
-    <p id="status-message">Chargement de la semaine...</p>
-  </header>
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const CHARS = "0101<>{}()=+*love";
+const pts = [];
 
-  <main>
-    <section class="current-week-card">
-      <div class="timer-tag" id="timer">Dimanche approche...</div>
-      
-      <div class="image-container">
-        <img id="weekly-photo" src="https://images.unsplash.com/photo-1518199266791-5375a83190b7?q=80&w=800" alt="Photo de la semaine">
-        <div id="overlay" class="overlay">🔒 Déverrouillage dimanche matin</div>
-      </div>
+// ---------- Couleurs : dégradés du plus sombre au plus clair ----------
+const rampe = stops => Array.from({length: 24}, (_, i) => {
+  const t = i / 23 * (stops.length - 1), k = Math.min(t | 0, stops.length - 2), f = t - k;
+  return "rgb(" + stops[k].map((c, j) => Math.round(c + (stops[k + 1][j] - c) * f)) + ")";
+});
+const PAL = {
+  rose:    rampe([[52,0,22],[128,4,58],[212,18,104],[255,72,152],[255,190,220]]),
+  feuille: rampe([[4,22,16],[16,62,42],[44,112,74],[126,178,128]]),
+  papier:  rampe([[30,20,28],[92,74,86],[168,150,162],[238,224,232]]),
+  ruban:   rampe([[120,96,108],[212,190,200],[255,250,252]])
+};
+const atlas = new Map();
+function sprite(color, ch) {
+  const key = color + ch;
+  let c = atlas.get(key);
+  if (!c) {
+    c = document.createElement("canvas"); c.width = c.height = 20;
+    const x = c.getContext("2d");
+    x.fillStyle = color; x.globalAlpha = 0.55;          // fond doux : donne la matière
+    x.beginPath(); x.arc(10, 10, 6, 0, TAU); x.fill();
+    x.globalAlpha = 1; x.font = "bold 18px monospace";
+    x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(ch, 10, 11);
+    atlas.set(key, c);
+  }
+  return c;
+}
+function add(p, pal, lum, size) {
+  const i = clamp(Math.round(lum * 23 + rnd(-0.8, 0.8)), 0, 23);
+  pts.push({x: p[0], y: p[1], z: p[2], size,
+            img: sprite(PAL[pal][i], CHARS[Math.random() * CHARS.length | 0])});
+}
 
-      <div class="caption-box">
-        <p id="caption-text">"Un petit souvenir secret de notre semaine..."</p>
-      </div>
-    </section>
+// ---------- Surfaces éclairées ----------
+const LUM = (() => { const l = [-0.45, -0.75, 0.5], n = Math.hypot(...l); return l.map(v => v / n); })();
+function eclairage(f, u, v) {
+  const e = 0.02, p = f(u, v), a = f(u + e, v), b = f(u, v + e);
+  const d = [0,1,2].map(i => a[i] - p[i]), h = [0,1,2].map(i => b[i] - p[i]);
+  const n = [d[1]*h[2]-d[2]*h[1], d[2]*h[0]-d[0]*h[2], d[0]*h[1]-d[1]*h[0]];
+  return Math.abs(n[0]*LUM[0] + n[1]*LUM[1] + n[2]*LUM[2]) / (Math.hypot(...n) || 1);
+}
 
-    <section class="history-section">
-      <h2>Nos souvenirs passés</h2>
-      <div class="history-grid" id="history-grid">
-        </div>
-    </section>
-  </main>
-
-  <script>
-    // --- CONFIGURATION DE VOTRE HISTORIQUE ---
-    // Vous pourrez ajouter vos anciennes photos ici au fil du temps !
-    const archives = [
-      { week: "Semaine 1", src: "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?q=80&w=400", caption: "Notre balade du dimanche" },
-      { week: "Semaine 2", src: "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?q=80&w=400", caption: "Soirée pizza improvisée" }
-    ];
-
-    // --- LOGIQUE DU DÉFLOUTAGE AUTOMATIQUE ---
-    function checkSunday() {
-      const today = new Date();
-      const dayOfWeek = today.getDay(); // 0 = Dimanche, 1 = Lundi, ...
-      
-      const photo = document.getElementById('weekly-photo');
-      const overlay = document.getElementById('overlay');
-      const statusMessage = document.getElementById('status-message');
-
-      if (dayOfWeek === 0) {
-        // C'est DIMANCHE !
-        photo.classList.remove('blurred');
-        overlay.style.display = 'none';
-        statusMessage.textContent = "✨ Bon dimanche mon amour ! La photo est révélée.";
-      } else {
-        // Du LUNDI au SAMEDI
-        photo.classList.add('blurred');
-        overlay.style.display = 'flex';
-        
-        const daysLeft = 7 - dayOfWeek;
-        statusMessage.textContent = `Rendez-vous dimanche pour découvrir la photo ! (${daysLeft} jour(s) restant(s))`;
+// Une rose : pétales pleins, serrés en spirale au cœur puis ouverts autour
+const tuiles = [];
+function rose(cx, cy, cz, R, couches = 6) {
+  const tour = rnd(0, TAU);
+  let num = 0;
+  for (let l = 0; l < couches; l++) {
+    const k = l / 5, n = l < 3 ? 3 : l < 5 ? 4 : 5;
+    for (let p = 0; p < n; p++, num++) {
+      const a0 = tour + p / n * TAU + l * 1.13 + rnd(-0.1, 0.1);
+      const large = TAU / n * (0.72 - 0.08 * k);
+      const ray = R * (0.13 + 0.9 * Math.pow(k, 1.15)) + p * R * 0.018;
+      const haut = R * (0.98 - 0.5 * k * k);
+      const f = (u, v) => {
+        const sommet = v * (1 - 0.3 * u * u * u * u);          // bout arrondi
+        const a = a0 + u * large * (0.3 + 0.7 * Math.sin(Math.min(v, 0.8) * 1.96));
+        const retour = Math.pow(Math.max(0, sommet - 0.7) / 0.3, 2) * k;
+        const r = ray * Math.pow(Math.sin(sommet * 1.57), 0.65) + retour * R * 0.2
+                + u * R * 0.035;                                // les pétales se chevauchent
+        const h = haut * Math.pow(sommet, 1.35) - retour * R * 0.17 + R * 0.2 * (1 - k);
+        return [cx + Math.cos(a) * r, cy - h, cz + Math.sin(a) * r];
+      };
+      const NU = 10, NV = 8;
+      for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+        const u = i / NU * 2 - 1, v = j / NV, du = 2 / NU, dv = 1 / NV;
+        const um = u + du / 2, vm = v + dv / 2;
+        const lum = clamp(0.04 + 0.4 * Math.pow(vm, 1.7) + 0.27 * eclairage(f, um, vm)
+                  + 0.04 * k + (num % 2) * 0.04 - 0.07 * um * um, 0, 1);
+        const c = Math.round(lum * 23);
+        tuiles.push({
+          q: [f(u, v), f(u + du, v), f(u + du, v + dv), f(u, v + dv)],
+          fond: PAL.rose[c], encre: PAL.rose[Math.min(23, c + 4)],
+          ch: CHARS[Math.random() * CHARS.length | 0],
+          bord: j === NV - 1 ? PAL.rose[Math.min(23, c + 8)] : null
+        });
       }
     }
+  }
+}
 
-    // Charger les archives dans la page
-    function loadHistory() {
-      const grid = document.getElementById('history-grid');
-      archives.forEach(item => {
-        const card = document.createElement('div');
-        card.className = 'history-card';
-        card.innerHTML = `
-          <img src="${item.src}" alt="${item.week}">
-          <div class="history-info">
-            <strong>${item.week}</strong>
-            <p>${item.caption}</p>
-          </div>
-        `;
-        grid.appendChild(card);
-      });
+// Une feuille avec sa nervure
+function feuille(base, angle, long, leve) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const f = (u, v) => {
+    const w = long * 0.28 * Math.sin(Math.PI * v) * u, d = long * v;
+    return [base[0] + c * d - s * w,
+            base[1] - leve * v + long * 0.3 * v * v + Math.abs(u) * long * 0.05,
+            base[2] + s * d + c * w];
+  };
+  for (let i = 0; i < 150; i++) {
+    const u = rnd(-1, 1), v = Math.random();
+    add(f(u, v), "feuille", 0.12 + 0.65 * eclairage(f, u, v), 5.5);
+  }
+  for (let i = 0; i < 24; i++) add(f(0, i / 24), "feuille", 0.95, 4.5);
+}
+
+// ---------- Composition ----------
+const roses = [[0, -190, 0, 76]];
+for (let i = 0; i < 6; i++) {
+  const a = i / 6 * TAU + 0.52;
+  roses.push([Math.cos(a) * 134, -112 + rnd(-12, 12), Math.sin(a) * 130, rnd(62, 70)]);
+}
+roses.forEach(([x, y, z, R]) => rose(x, y, z, R));
+for (let i = 0; i < 34; i++) {
+  const a = i / 34 * TAU + rnd(-0.1, 0.1), r = rnd(60, 130);
+  feuille([Math.cos(a) * r, -70 + rnd(-10, 25), Math.sin(a) * r], a, rnd(70, 105), rnd(5, 55));
+}
+roses.forEach(([x, y, z]) => {                                  // tiges
+  for (let i = 0; i < 160; i++) {
+    const t = i / 160;
+    add([x * (1 - t) * (1 - 0.3 * t) + rnd(-3, 3), y + 8 + (105 - y) * t,
+         z * (1 - t) * (1 - 0.3 * t) + rnd(-3, 3)], "feuille", rnd(0.25, 0.7), 5);
+  }
+});
+const papier = (u, v) => {                                      // emballage plissé
+  const a = u * Math.PI, y = -55 + v * 320 - (v < 0.2 ? (1 - v / 0.2) * 28 * Math.abs(Math.sin(a * 4)) : 0);
+  const r = (y < 115 ? 24 + 160 * Math.pow(Math.max(0, 115 - y) / 170, 1.3) : 24 + (y - 115) * 0.34)
+          * (1 + 0.07 * Math.sin(a * 14));
+  return [Math.cos(a) * r, y, Math.sin(a) * r];
+};
+for (let i = 0; i < 9500; i++) {
+  const u = rnd(-1, 1), v = Math.random();
+  add(papier(u, v), "papier", 0.2 + 0.6 * eclairage(papier, u, v), 5);
+}
+for (let i = 0; i < 700; i++) add(papier(i / 350 - 1, i % 2 ? 0.004 : 0.996), "papier", 0.9, 4.5);
+
+// Nœud et rubans, toujours tournés vers nous
+const noeud = [];
+const ruban = (chemin, n) => {
+  for (let i = 0; i < n; i++) {
+    const t = i / n, [x, y] = chemin(t), e = rnd(-1, 1);
+    noeud.push({x: x + e * 2, y: y + e * 7, img: sprite(PAL.ruban[clamp(21 - Math.abs(e) * 14 + rnd(-3, 3) | 0, 0, 23)], CHARS[i % CHARS.length])});
+  }
+};
+for (const s of [-1, 1]) {
+  ruban(t => [s * 98 * Math.sin(t * Math.PI), 114 - 34 * Math.sin(t * TAU) - 8 * Math.sin(t * Math.PI)], 420);
+  ruban(t => [s * (8 + 62 * t + 9 * Math.sin(t * 6)), 118 + 118 * t], 260);
+}
+ruban(t => [-13 + 26 * t, 114], 90);
+
+const chute = Array.from({length: 55}, () => ({
+  x: Math.random(), y: Math.random(), v: rnd(0.025, 0.08), p: rnd(0, TAU), s: rnd(3, 8)
+}));
+
+let W, H, S;
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d;
+  g.setTransform(d, 0, 0, d, 0, 0);
+  S = Math.min(W / 470, H / 700);
+}
+addEventListener("resize", resize);
+resize();
+
+let debut;
+function frame(ms) {
+  debut ??= ms;
+  const t = (ms - debut) / 1000;
+  const fond = g.createRadialGradient(W / 2, H * 0.36, 0, W / 2, H * 0.36, Math.max(W, H) * 0.65);
+  fond.addColorStop(0, "#420826"); fond.addColorStop(0.55, "#1a030f"); fond.addColorStop(1, "#060103");
+  g.fillStyle = fond; g.fillRect(0, 0, W, H);
+
+  chute.forEach(f => {
+    const y = ((f.y + t * f.v) % 1) * H, x = f.x * W + Math.sin(t + f.p) * 25;
+    g.fillStyle = "rgba(232,40,120,.6)";
+    g.beginPath();
+    g.ellipse(x, y, f.s * S, f.s * S * (0.25 + 0.4 * Math.abs(Math.sin(t * 2 + f.p))), t + f.p, 0, TAU);
+    g.fill();
+  });
+
+  const angle = Math.sin(t * 0.45) * 0.55, ca = Math.cos(angle), sa = Math.sin(angle);
+  const ci = Math.cos(0.82), si = Math.sin(0.82);
+  const apparition = Math.min(1, t / 4);
+  const front = 300 - apparition * 640;              // le bouquet pousse de bas en haut
+
+  const vus = [];
+  const projeter = ([px, py, pz]) => {
+    const x = px * ca - pz * sa, z = px * sa + pz * ca;
+    const y = py * ci + z * si, prof = z * ci - py * si;
+    const f = 900 / (900 - prof);
+    return [x * f, y * f, prof, f];
+  };
+  for (const p of pts) {
+    if (p.y < front) continue;
+    const [x, y, prof, f] = projeter([p.x, p.y, p.z]);
+    vus.push({prof, x, y, c: p.size * f * 1.3, img: p.img});
+  }
+  for (const t of tuiles) {
+    if (t.q[0][1] < front) continue;
+    const q = t.q.map(projeter);
+    vus.push({prof: (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4, q, t});
+  }
+  vus.sort((a, b) => a.prof - b.prof);
+
+  g.save();
+  g.translate(W / 2, H * 0.48); g.scale(S, S);
+  g.font = "bold 7px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineJoin = "round";
+  for (const o of vus) {
+    if (o.img) { g.drawImage(o.img, o.x - o.c / 2, o.y - o.c / 2, o.c, o.c); continue; }
+    const {q, t} = o;
+    g.beginPath(); g.moveTo(q[0][0], q[0][1]);
+    for (let i = 1; i < 4; i++) g.lineTo(q[i][0], q[i][1]);
+    g.closePath();
+    g.fillStyle = g.strokeStyle = t.fond; g.lineWidth = 0.8; g.fill(); g.stroke();
+    g.fillStyle = t.encre;
+    g.fillText(t.ch, (q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2);
+    if (t.bord) {
+      g.strokeStyle = t.bord; g.lineWidth = 1.3;
+      g.beginPath(); g.moveTo(q[3][0], q[3][1]); g.lineTo(q[2][0], q[2][1]); g.stroke();
     }
+  }
 
-    // Initialisation
-    checkSunday();
-    loadHistory();
-  </script>
+  const lueur = g.createRadialGradient(0, -110, 0, 0, -110, 250);  // halo rose
+  lueur.addColorStop(0, "rgba(255,40,140,.1)"); lueur.addColorStop(1, "rgba(255,40,140,0)");
+  g.globalCompositeOperation = "lighter"; g.fillStyle = lueur; g.fillRect(-250, -360, 500, 500);
+  g.globalCompositeOperation = "source-over";
+
+  if (apparition === 1) {
+    for (const p of noeud) g.drawImage(p.img, p.x - 4, p.y + 12, 8, 8);
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.save();
+    g.translate(108, 188); g.rotate(0.22 + Math.sin(t * 1.5) * 0.06);
+    g.font = "15px monospace";
+    const w = g.measureText(ETIQUETTE).width + 26;
+    g.fillStyle = "#1a0710"; g.strokeStyle = "#f4cfe0";
+    g.beginPath(); g.roundRect(-w / 2, -16, w, 32, 6); g.fill(); g.stroke();
+    g.fillStyle = "#fff0f7"; g.fillText(ETIQUETTE, 0, 1);
+    g.restore();
+    g.font = "18px monospace"; g.fillStyle = "#ffd6e8";
+    g.fillText(MESSAGE.slice(0, Math.max(0, Math.floor((t - 4.3) * 14))), 0, 325);
+  }
+  g.restore();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
